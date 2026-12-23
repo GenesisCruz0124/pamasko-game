@@ -1,0 +1,30 @@
+@import "tailwindcss";
+@theme {
+  --font-sans: "Baloo 2", system-ui, sans-serif;
+  --color-night: #0b2f35;
+  --color-pine: #13484c;
+  --color-capiz: #fff6e3;
+  --color-gold: #ffb52e;
+  --color-rosas: #d42a63;
+  --color-aqua: #6fd3cb;
+}
+body { background: var(--color-night); color: var(--color-capiz); min-height: 100dvh; font-weight: 500; line-height: 1.4; }
+button, a, input, select, textarea { touch-action: manipulation; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--color-aqua); outline-offset: 2px; }
+@layer components {
+  .btn, .btn-main, .btn-line { @apply inline-flex min-h-12 items-center justify-center rounded-xl px-5 text-lg font-bold disabled:opacity-60; }
+  .btn-main { @apply bg-gold text-night; }
+  .btn-line { @apply border-2 border-aqua/60 text-capiz; }
+  .field { @apply min-h-12 w-full rounded-xl border-2 border-transparent bg-capiz px-3 text-base text-night; }
+  .panel { @apply rounded-2xl bg-pine p-4; }
+}
+.gift { transition: transform .15s; }
+.gift:active { transform: scale(.94); }
+.parol { transform-origin: 50% 0; animation: sway 4s ease-in-out infinite; }
+.shake { animation: shake .35s ease-in-out infinite; }
+.pop { animation: pop .5s cubic-bezier(.2,1.4,.4,1); }
+@keyframes sway { 0%,100% { transform: rotate(-4deg) } 50% { transform: rotate(4deg) } }
+@keyframes shake { 0%,100% { transform: rotate(-7deg) scale(1.08) } 50% { transform: rotate(7deg) scale(1.08) } }
+@keyframes pop { from { transform: scale(.6); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .parol, .shake, .pop { animation: none } }
