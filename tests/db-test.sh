@@ -2,7 +2,7 @@
 # Tests the prize logic and access rules on a throwaway local database.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-DB=pamasko_test
+DB=${DB:-pamasko_test}
 q(){ psql -X -qAt -v ON_ERROR_STOP=1 -d $DB -c "$1"; }
 as(){ q "set role authenticated; set request.jwt.claim.sub='$1'; $2"; }
 anon(){ q "set role anon; $1"; }
@@ -36,4 +36,47 @@ as $A "select set_given('$P',true)"; ok "host marks given" "$(q "select given_at
 W=$(q "with g as (insert into games(owner,host_name) select '$A','odds' from generate_series(1,1) returning id) select id from g")
 q "update games set expires_at=now()-interval '1 day' where id='$G'"
 ok "expired link closes" "$(anon "select get_invite('$T')")" ""
-as $A "select delete_game('$W')"; echo "ALL PASSED"
+as $A "select delete_game('$W')"; 
+# Registration
+EV=$(as $A "select create_event('Ninong Test','Hi')")
+ET=$(q "select token from events where id='$EV'")
+reg(){ anon "select register('$ET','$1','$2')"; }
+R1=$(reg Bunso Inaanak); R2=$(reg Totoy Inaanak); R3=$(reg Ana Kawork); R4=$(reg Extra Inaanak)
+id(){ q "select id from registrants where token='$1'"; }
+I1=$(id $R1); I2=$(id $R2); I3=$(id $R3); I4=$(id $R4)
+open(){ as "$1" "select open_registered_game('$EV','$2','{$3}','[{\"qty\":$4,\"amount\":100}]')"; }
+denied "guest cannot read registrants" anon "select * from registrants"
+denied "guest cannot list registered people" anon "select event_detail('$EV')"
+denied "guest cannot create a registration link" anon "select create_event('X','')"
+ok "other host cannot see registered people" "$(as $B "select event_detail('$EV')")" ""
+denied "other host cannot open a game" open $B Inaanak "$I1" 1
+denied "other host cannot remove a person" as $B "select remove_registrant('$I1')"
+denied "other host cannot change a relationship" as $B "select set_registrant_relation('$I1','Anak')"
+denied "other host cannot close registration" as $B "select set_event_open('$EV',false)"
+denied "other host cannot delete the link" as $B "select delete_event('$EV')"
+denied "made-up relationship cannot register" reg Joe Boss
+denied "blank name cannot register" reg "   " Inaanak
+denied "wrong link cannot register" anon "select register('nope','Joe','Friend')"
+ok "waiting person has no gift yet" "$(anon "select get_invite('$R1')")" ""
+ok "waiting person sees own registration" "$(anon "select get_registration('$R1')->>'nickname'")" Bunso
+denied "nobody picked is refused" open $A Inaanak "" 1
+denied "prizes must match picked people" open $A Inaanak "$I1,$I2" 3
+denied "wrong category is refused" open $A Inaanak "$I1,$I3" 2
+ok "failed openings leave nobody playing" "$(q "select count(*) from registrants where player_id is not null")" 0
+for i in $(seq 1 6); do open $A Inaanak "$I1,$I2" 2 2>/dev/null & done > /tmp/pm_open; wait
+ok "6 simultaneous openings make one game" "$(wc -l < /tmp/pm_open)" 1
+ok "picked person can play on the same link" "$(anon "select get_invite('$R1')->>'nickname'")" Bunso
+ok "second person keeps own link" "$(anon "select get_invite('$R2')->>'nickname'")" Totoy
+ok "person not picked keeps waiting" "$(anon "select coalesce(get_invite('$R4')->>'nickname','none')")$(anon "select get_registration('$R4')->>'nickname'")" noneExtra
+ok "picked person opens a gift" "$(anon "select open_gift('$R1',3,null)->>'amount'")" 100
+denied "playing person cannot be removed" as $A "select remove_registrant('$I1')"
+as $A "select set_registrant_relation('$I4','Friend')"
+ok "relationship can be corrected" "$(q "select relation from registrants where id='$I4'")" Friend
+as $A "select set_event_open('$EV',false)"; denied "closed registration refuses people" reg Late Friend
+as $A "select set_event_open('$EV',true)"
+q "insert into registrants(event_id,nickname,relation) select '$EV','n','Friend' from generate_series(1,293)"
+for i in $(seq 1 12); do reg "Rush$i" Friend 2>/dev/null & done > /dev/null; wait
+ok "300 person limit holds in a rush" "$(q "select count(*) from registrants where event_id='$EV'")" 300
+as $A "select delete_event('$EV')"
+ok "deleting the link keeps opened games" "$(anon "select get_invite('$R1')->>'amount'")" 100
+echo "ALL PASSED"

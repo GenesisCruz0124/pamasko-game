@@ -23,7 +23,7 @@ http.createServer(async (req, res) => {
     await c.query('begin'); await c.query(`set local role ${authed ? 'authenticated' : 'anon'}`)
     if (authed) await c.query(`set local request.jwt.claim.sub='${UID}'`)
     const k = Object.keys(args)
-    const r = await c.query(`select public.${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(',')}) as r`, k.map((n) => (args[n] && typeof args[n] === 'object' ? JSON.stringify(args[n]) : args[n])))
+    const r = await c.query(`select public.${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(',')}) as r`, k.map((n) => (args[n] && typeof args[n] === 'object' && n !== 'p_ids' ? JSON.stringify(args[n]) : args[n])))
     await c.query('commit'); send(200, r.rows[0].r === '' ? null : r.rows[0].r)
   } catch (e) { await c.query('rollback'); send(400, { message: e.message }) } finally { c.release() }
 }).listen(54321)

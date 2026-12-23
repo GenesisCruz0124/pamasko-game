@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { RELATIONS, codeText, copy, db, errText, giftLink, peso, rpc, when, type Detail, type Player, type Summary } from './lib'
+import { RELATIONS, codeText, copy, db, errText, giftLink, peso, rpc, when, type Detail, type EventSummary, type Player, type Summary } from './lib'
+import { usePrizes } from './prizes'
 import { ErrorText, Notice, Parol } from './ui'
 
 export function Auth() {
@@ -45,46 +46,51 @@ export function Auth() {
 
 export function Home() {
   const [games, setGames] = useState<Summary[]>()
+  const [events, setEvents] = useState<EventSummary[]>([])
   const [error, setError] = useState('')
-  useEffect(() => { rpc<Summary[]>('my_games').then(setGames).catch((e) => setError(errText(e))) }, [])
+  useEffect(() => {
+    rpc<EventSummary[]>('my_events').then(setEvents).catch((e) => setError(errText(e)))
+    rpc<Summary[]>('my_games').then(setGames).catch((e) => setError(errText(e)))
+  }, [])
   return (
     <div>
-      <h1 className="text-3xl font-extrabold text-gold">Your games</h1>
+      <h1 className="text-3xl font-extrabold text-gold">Registration links</h1>
+      <p className="mt-1">Share one link on Facebook. People register, then you choose who plays.</p>
+      <ul className="mt-3 space-y-3">{events.map((v) => (
+        <li key={v.id}><a href={'#/event/' + v.id} className="panel block">
+          <span className="block text-xl font-bold break-words">{v.host_name}</span>
+          <span>{v.registered} registered, {v.playing} playing{v.is_open ? '' : ', closed'}</span>
+        </a></li>))}</ul>
+      <a href="#/new-event" className="btn-main mt-3 w-full">Create a registration link</a>
+      <h2 className="mt-8 text-3xl font-extrabold text-gold">Your games</h2>
       <ErrorText>{error}</ErrorText>
       {!games && !error && <p className="mt-4">Loading...</p>}
-      {games?.length === 0 && <p className="panel mt-4 text-lg">No games yet. Add the people you want to give to, set your prizes, and send each person their link.</p>}
+      {games?.length === 0 && <p className="panel mt-4 text-lg">No games yet. Start with a registration link, or type the names yourself.</p>}
       <ul className="mt-4 space-y-3">{games?.map((g) => (
         <li key={g.id}><a href={'#/game/' + g.id} className="panel block">
-          <span className="block text-xl font-bold break-words">{g.host_name}</span>
+          <span className="block text-xl font-bold break-words">{g.host_name}{g.label && `: ${g.label}`}</span>
           <span>{g.opened} of {g.people} opened, {peso(g.total)} total</span>
         </a></li>))}</ul>
-      <a href="#/new" className="btn-main mt-5 w-full">Create a game</a>
+      <a href="#/new" className="btn-line mt-5 w-full">Type names myself</a>
       <div className="mt-6 flex justify-between"><a className="py-2 font-bold text-aqua underline" href="#/v/">Check a result code</a><button className="py-2 font-bold text-aqua underline" onClick={() => db.auth.signOut()}>Log out</button></div>
     </div>
   )
 }
 
 type Person = { key: number; nickname: string; relation: string }
-type Prize = { key: number; qty: string; amount: string }
 let nextKey = 1
 
 export function NewGame() {
   const [host, setHost] = useState('')
   const [message, setMessage] = useState('Merry Christmas! Pili ka ng isang regalo.')
   const [people, setPeople] = useState<Person[]>([{ key: nextKey++, nickname: '', relation: 'Inaanak' }])
-  const [prizes, setPrizes] = useState<Prize[]>([{ key: nextKey++, qty: '1', amount: '100' }])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [tried, setTried] = useState(false)
-  const count = prizes.reduce((n, p) => n + (Number(p.qty) || 0), 0)
-  const total = prizes.reduce((n, p) => n + (Number(p.qty) || 0) * (Number(p.amount) || 0), 0)
-  const gap = people.length - count
+  const prizes = usePrizes(people.length)
   // Worked out on every render, so the message goes away once the form is fixed.
-  const problem = gap > 0 ? `Add ${gap} more prize${gap > 1 ? 's' : ''} so everyone gets one.`
-    : gap < 0 ? `You have ${-gap} extra prize${gap < -1 ? 's' : ''}. Remove some or add people.`
-    : !host.trim() || people.some((p) => !p.nickname.trim()) ? 'Fill in every name.' : ''
+  const problem = prizes.problem || (!host.trim() || people.some((p) => !p.nickname.trim()) ? 'Fill in every name.' : '')
   const setPerson = (key: number, v: Partial<Person>) => setPeople(people.map((p) => (p.key === key ? { ...p, ...v } : p)))
-  const setPrize = (key: number, v: Partial<Prize>) => setPrizes(prizes.map((p) => (p.key === key ? { ...p, ...v } : p)))
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setError('')
@@ -95,7 +101,7 @@ export function NewGame() {
       const id = await rpc<string>('create_game', {
         p_host: host, p_message: message,
         p_players: people.map(({ nickname, relation }) => ({ nickname, relation })),
-        p_prizes: prizes.map((p) => ({ qty: Number(p.qty), amount: Number(p.amount) })),
+        p_prizes: prizes.payload,
       })
       location.hash = '/game/' + id
     } catch (e) { setError(errText(e)); setBusy(false) }
@@ -121,19 +127,7 @@ export function NewGame() {
           </div>))}
         <button type="button" className="btn-line mt-3 w-full" disabled={people.length >= 50} onClick={() => setPeople([...people, { key: nextKey++, nickname: '', relation: people.at(-1)!.relation }])}>Add a person</button>
       </section>
-      <section className="panel">
-        <h2 className="text-xl font-bold">Prizes ({count})</h2>
-        <p className="text-sm">One prize per person. The app shuffles who gets which.</p>
-        {prizes.map((p, i) => (
-          <div key={p.key} className="mt-3 grid grid-cols-[4.5rem_1fr_auto] items-end gap-2">
-            <label className="text-sm font-bold">How many<input className="field" type="number" inputMode="numeric" required min={1} max={50} value={p.qty} onChange={(e) => setPrize(p.key, { qty: e.target.value })} /></label>
-            <label className="text-sm font-bold">Amount each (₱)<input className="field" type="number" inputMode="numeric" required min={1} max={100000} value={p.amount} onChange={(e) => setPrize(p.key, { amount: e.target.value })} /></label>
-            <button type="button" className="min-h-12 px-2 font-bold text-aqua underline disabled:opacity-40" disabled={prizes.length === 1} aria-label={`Remove prize ${i + 1}`} onClick={() => setPrizes(prizes.filter((q) => q.key !== p.key))}>Remove</button>
-          </div>))}
-        <button type="button" className="btn-line mt-3 w-full" onClick={() => setPrizes([...prizes, { key: nextKey++, qty: String(Math.max(1, gap)), amount: '' }])}>Add a prize</button>
-        <p className="mt-4 text-2xl font-extrabold text-gold">Total: {peso(total)}</p>
-        <p>{gap === 0 ? 'Prizes match the number of people.' : gap > 0 ? `${gap} more prize${gap > 1 ? 's' : ''} needed.` : `${-gap} too many prizes.`}</p>
-      </section>
+      {prizes.fields}
       <ErrorText>{(tried && problem) || error}</ErrorText>
       <button className="btn-main w-full" disabled={busy}>{busy ? 'Creating...' : 'Create game and links'}</button>
     </form>
@@ -170,10 +164,11 @@ export function Game({ id }: { id: string }) {
   const toGive = opened.filter((p) => !p.given_at).reduce((n, p) => n + p.amount!, 0)
   return (
     <div>
-      <a className="inline-block py-2 font-bold text-aqua underline" href="#/">Back to your games</a>
-      <h1 className="text-3xl font-extrabold text-gold break-words">{game.host_name}</h1>
+      <a className="inline-block py-2 font-bold text-aqua underline" href={game.event_id ? '#/event/' + game.event_id : '#/'}>{game.event_id ? 'Back to registered people' : 'Back to your games'}</a>
+      <h1 className="text-3xl font-extrabold text-gold break-words">{game.host_name}{game.label && `: ${game.label}`}</h1>
       <p className="text-lg">{opened.length} of {game.players.length} opened. {peso(toGive)} left to give out of {peso(game.total)}.</p>
       <p className="mt-1 text-sm">These amounts are the real ones. If a screenshot shows something else, it was edited. Send each link only to its owner, because whoever opens it first uses the pick.</p>
+      {game.label && <p className="panel mt-3 font-bold">The game is open. Gifts now show on the page where each person registered. Use Send link only if someone lost theirs.</p>}
       <ErrorText>{error}</ErrorText>
       {note && <p role="status" className="mt-3 rounded-xl bg-capiz p-3 font-bold break-all text-night">{note}</p>}
       <ul className="mt-4 space-y-3">{game.players.map((p) => (

@@ -2,6 +2,7 @@ import confetti from 'canvas-confetti'
 import { useEffect, useState } from 'react'
 import { drawCard } from './card'
 import { RELATIONS, codeText, errText, peso, rpc, when, type Gift } from './lib'
+import { Waiting, type Registration } from './Register'
 import { Notice, Parol } from './ui'
 
 const COLORS = [['#d42a63', '#ffb52e'], ['#ffb52e', '#d42a63'], ['#6fd3cb', '#d42a63'], ['#fff6e3', '#d42a63'], ['#d42a63', '#6fd3cb'], ['#ffb52e', '#13484c'], ['#6fd3cb', '#fff6e3'], ['#ffb52e', '#6fd3cb'], ['#fff6e3', '#ffb52e']]
@@ -26,9 +27,29 @@ export default function Play({ token }: { token: string }) {
   const [picked, setPicked] = useState(0)
   const [error, setError] = useState('')
 
-  useEffect(() => { rpc<Gift | null>('get_invite', { p_token: token }).then(setGift).catch((e) => { setError(errText(e)); setGift(null) }) }, [token])
+  const [reg, setReg] = useState<Registration | null>(null)
+
+  useEffect(() => {
+    let timer = 0, live = true
+    // Someone who registered waits here until the host opens a game with them in it.
+    async function load(first: boolean) {
+      try {
+        const g = document.hidden && !first ? null : await rpc<Gift | null>('get_invite', { p_token: token })
+        const r = g || !first ? null : await rpc<Registration | null>('get_registration', { p_token: token })
+        if (!live) return
+        if (g || first) { setReg(r); setGift(g) }
+        if (!g && (r || !first)) timer = window.setTimeout(() => load(false), 15000)
+      } catch (e) {
+        if (!live) return
+        if (first) { setError(errText(e)); setGift(null) } else timer = window.setTimeout(() => load(false), 15000)
+      }
+    }
+    load(true)
+    return () => { live = false; clearTimeout(timer) }
+  }, [token])
 
   if (gift === undefined) return <p className="py-20 text-center text-xl">Loading your gift...</p>
+  if (gift === null && reg) return <Waiting token={token} reg={reg} />
   if (gift === null) return <Notice title="We can't open this gift">{error || 'This link is wrong or has expired. Ask the person who sent it for a new one.'}</Notice>
   if (gift.opened_at) return <Result gift={gift} />
 

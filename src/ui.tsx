@@ -18,7 +18,7 @@ export function Parol({ className = '' }: { className?: string }) {
 }
 
 export function Notice({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="panel mt-10 text-center"><h1 className="text-2xl font-extrabold text-gold">{title}</h1><p className="mt-2 text-lg">{children}</p><a href="#/" className="btn-line mt-4">Go to home</a></div>
+  return <div className="panel mt-10 text-center"><h1 className="text-2xl font-extrabold text-gold">{title}</h1><p className="mt-2 text-lg">{children}</p><a href={location.pathname} className="btn-line mt-4">Go to home</a></div>
 }
 export function ErrorText({ children }: { children: ReactNode }) {
   return children ? <p role="alert" className="mt-3 rounded-xl bg-rosas p-3 font-bold text-white">{children}</p> : null

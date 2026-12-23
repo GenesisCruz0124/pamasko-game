@@ -9,8 +9,13 @@ export type Gift = {
   gift_no: number | null; opened_at: string | null; verify_code: string | null; message?: string
 }
 export type Player = Gift & { id: string; token: string; given_at: string | null }
-export type Detail = { id: string; host_name: string; message: string; expires_at: string; total: number; players: Player[] }
-export type Summary = { id: string; host_name: string; people: number; opened: number; total: number; expires_at: string }
+export type Detail = { id: string; host_name: string; label: string | null; event_id: string | null; message: string; expires_at: string; total: number; players: Player[] }
+export type Summary = { id: string; host_name: string; label: string | null; people: number; opened: number; total: number; expires_at: string }
+export type EventSummary = { id: string; host_name: string; is_open: boolean; registered: number; playing: number }
+export type EventDetail = {
+  id: string; host_name: string; token: string; is_open: boolean; expires_at: string
+  people: { id: string; nickname: string; relation: string; created_at: string; game_id: string | null }[]
+}
 
 export async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(name, args)
@@ -21,7 +26,9 @@ export const errText = (e: unknown) => (e instanceof Error ? e.message : 'Someth
 export const peso = (n: number) => '₱' + n.toLocaleString('en-PH')
 export const when = (s: string) => new Date(s).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' })
 export const codeText = (c: string) => c.match(/.{1,4}/g)!.join('-')
-const base = () => location.href.split('#')[0]
+const base = () => location.origin + location.pathname
+// A query, not a #hash, because Facebook can drop the part after # when it opens a link.
+export const registerLink = (token: string) => `${base()}?r=${token}`
 export const giftLink = (token: string) => `${base()}#/g/${token}`
 export const verifyLink = (code: string) => `${base()}#/v/${code}`
 
