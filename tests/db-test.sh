@@ -41,6 +41,11 @@ as $A "select delete_game('$W')";
 EV=$(as $A "select create_event('Ninong Test','Hi')")
 ET=$(q "select token from events where id='$EV'")
 reg(){ anon "select register('$ET','$1','$2')"; }
+count(){ anon "select public_counts()->>'$1'"; }
+P0=$(count participants)
+ok "counter shows only two totals" "$(anon "select string_agg(k, ',' order by k) from jsonb_object_keys(public_counts()) k")" hosts,participants
+ok "counter counts host accounts" "$(count hosts)" 2
+ok "counter counts typed names" "$P0" "$(q "select count(*) from players")"
 R1=$(reg Bunso Inaanak); R2=$(reg Totoy Inaanak); R3=$(reg Ana Kawork); R4=$(reg Extra Inaanak)
 id(){ q "select id from registrants where token='$1'"; }
 I1=$(id $R1); I2=$(id $R2); I3=$(id $R3); I4=$(id $R4)
@@ -59,12 +64,14 @@ denied "blank name cannot register" reg "   " Inaanak
 denied "wrong link cannot register" anon "select register('nope','Joe','Friend')"
 ok "waiting person has no gift yet" "$(anon "select get_invite('$R1')")" ""
 ok "waiting person sees own registration" "$(anon "select get_registration('$R1')->>'nickname'")" Bunso
+ok "counter counts registered people" "$(count participants)" $((P0+4))
 denied "nobody picked is refused" open $A Inaanak "" 1
 denied "prizes must match picked people" open $A Inaanak "$I1,$I2" 3
 denied "wrong category is refused" open $A Inaanak "$I1,$I3" 2
 ok "failed openings leave nobody playing" "$(q "select count(*) from registrants where player_id is not null")" 0
 for i in $(seq 1 6); do open $A Inaanak "$I1,$I2" 2 2>/dev/null & done > /tmp/pm_open; wait
 ok "6 simultaneous openings make one game" "$(wc -l < /tmp/pm_open)" 1
+ok "playing people count once" "$(count participants)" $((P0+4))
 ok "picked person can play on the same link" "$(anon "select get_invite('$R1')->>'nickname'")" Bunso
 ok "second person keeps own link" "$(anon "select get_invite('$R2')->>'nickname'")" Totoy
 ok "person not picked keeps waiting" "$(anon "select coalesce(get_invite('$R4')->>'nickname','none')")$(anon "select get_registration('$R4')->>'nickname'")" noneExtra

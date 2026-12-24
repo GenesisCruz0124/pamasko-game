@@ -13,7 +13,8 @@ with sync_playwright() as p:
         pg.wait_for_timeout(300)
         w = pg.evaluate('document.documentElement.scrollWidth'); assert w <= 390, f'{n} overflows: {w}'
         pg.screenshot(path=f'{OUT}/{n}.png', full_page=True)
-    h = page(); h.goto(URL)
+    h = page(); h.goto(URL); expect(h.get_by_text('Ninong at Ninang')).to_be_visible(); expect(h.get_by_text(re.compile('^2Ninong')).first).to_be_visible(); print('PASS front page counter')
+    n = page(); n.route('**/rpc/public_counts', lambda r: r.abort()); n.goto(URL); expect(n.get_by_text('Ninong at Ninang')).to_have_count(0); expect(n.get_by_role('button', name='Sign up')).to_be_visible(); print('PASS page works without the counter')
     h.get_by_label('Email').fill('taken@example.com'); h.get_by_label('Password').fill('password123')
     h.get_by_role('button', name='Sign up').click(); expect(h.get_by_role('alert')).to_contain_text('already has an account')
     h.get_by_label('Email').fill('ninong@example.com'); shot(h, '1-signup')
@@ -61,7 +62,7 @@ with sync_playwright() as p:
     def register(pg, name, rel):
         pg.get_by_label('Your nickname').fill(name); pg.get_by_label('Kaano-ano mo').select_option(rel); pg.get_by_role('button', name='Register', exact=True).click()
         expect(pg.get_by_text(f'Registered ka na, {name}!')).to_be_visible()
-    a = page(); a.goto(link + '&fbclid=test'); shot(a, '7-register'); register(a, 'Bunso', 'Inaanak'); shot(a, '8-waiting')
+    a = page(); a.goto(link + '&fbclid=test'); expect(a.get_by_text('Participants')).to_be_visible(); shot(a, '7-register'); register(a, 'Bunso', 'Inaanak'); shot(a, '8-waiting')
     a.get_by_role('button', name='Copy my link').click(); a.wait_for_timeout(200); own = a.evaluate('navigator.clipboard.readText()'); assert '?' not in own, own
     a.get_by_role('link', name='Register another person').click(); expect(a.get_by_role('link', name='Bunso')).to_be_visible(); register(a, 'Totoy', 'Inaanak')
     a.goto(own); expect(a.get_by_text('Registered ka na, Bunso!')).to_be_visible(); print('PASS register two children on one phone')

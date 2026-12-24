@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import Counter from './Counter'
 import { RELATIONS, copy, errText, giftLink, registerLink, rpc } from './lib'
 import { ErrorText, Notice, Parol } from './ui'
 
@@ -33,6 +34,7 @@ export default function Register({ token }: { token: string }) {
     <div>
       <Parol className="mx-auto h-28" />
       <h1 className="mt-2 text-center text-4xl font-extrabold text-gold break-words">Pamasko ni {event.host_name}</h1>
+      <Counter />
       {event.message && <p className="panel mt-4 text-center text-lg break-words">{event.message}</p>}
       {mine.length > 0 && (
         <section className="panel mt-4">

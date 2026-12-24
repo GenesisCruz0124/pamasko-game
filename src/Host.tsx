@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import Counter from './Counter'
 import { RELATIONS, codeText, copy, db, errText, giftLink, peso, rpc, when, type Detail, type EventSummary, type Player, type Summary } from './lib'
 import { usePrizes } from './prizes'
 import { ErrorText, Notice, Parol } from './ui'
@@ -29,6 +30,7 @@ export function Auth() {
       <Parol className="mx-auto h-36" />
       <h1 className="mt-3 text-center text-4xl font-extrabold text-gold">Pamasko Game</h1>
       <p className="mt-1 text-center text-lg">Let your inaanak, family, or kawork pick a gift and find out their aguinaldo.</p>
+      <Counter />
       <form onSubmit={submit} className="panel mt-5 space-y-3">
         <h2 className="text-xl font-bold">{mode === 'signup' ? 'Create your account' : 'Log in'}</h2>
         <label className="block font-bold">Email<input className="field mt-1" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
